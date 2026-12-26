@@ -1,0 +1,62 @@
+I am a Chartered Accountant in India, not a programmer, using a Windows 10/11 PC. Problem: I file ITRs and GST returns and update my tracker, but I forget to bill clients and collect fees. Build and set up, with me, a system that bills every finished job automatically, using exactly this technology stack:
+
+- Google Sheets: the job tracker
+- n8n (self-hosted in Docker): the automation that checks the sheet every 15 minutes
+- Docker Desktop: runs n8n and Gotenberg in the background
+- Gotenberg (in Docker): turns the invoice HTML into a PDF
+- Gmail: emails the invoice; Google Drive: stores the PDFs
+- Google Cloud (Google Auth Platform): the OAuth key that lets n8n use my Sheet, Drive and Gmail
+- GitHub Pages: a free website for the home page and privacy policy Google needs before the app can be published
+- WhatsApp: a free one-tap link; optionally Meta's official WhatsApp Cloud API
+
+PART 1 – WHAT YOU BUILD AND GIVE ME AS FILES
+1. A Google Sheet template (.xlsx) with tabs:
+   - Jobs: Client, Service, Period / AY, Status (dropdown: Pending, Completed, Filed, Billed, Paid, Cancelled), Completed on, Fee, Invoice No, Invoice Date, Taxable value, GST, Invoice total, Received, Balance (formula), Invoice PDF, WhatsApp link, Emailed to, Remarks.
+   - Clients: Client, Legal name, Address, GSTIN, State, Email, WhatsApp.
+   - Services: Service, SAC, Invoice description with a {period} placeholder. Pre-fill common CA services and tell me to verify the SAC codes.
+   - Settings (Key/Value): firm name, address, GSTIN, PAN, phone, email, invoice prefix, GST rate, payment terms, default SAC, bank name, branch, account name, account number, IFSC, UPI ID, signatory, owner email.
+   - A How to use tab and grey example rows that are never billed.
+2. An n8n workflow JSON file I can import. Flow: schedule trigger every 15 minutes plus a manual trigger → a Config node (sheetId, driveFolderId, gotenbergUrl) → read the Settings, Clients, Services and Jobs tabs → a Code node that picks rows with Status Completed or Filed, Fee filled and Invoice No blank, and builds each invoice → Gotenberg HTTP request (HTML to PDF) → a branch that emails the PDF to the client with Gmail if an email exists → upload the PDF to Drive and share it as "anyone with the link can view" → write back to the Jobs row (Status Billed, invoice number, date, amounts, PDF link, WhatsApp link, Emailed to) → one summary email to me with a "Send on WhatsApp" button for each invoice. Set the workflow time zone to Asia/Kolkata.
+3. GST rules inside the Code node:
+   - Consecutive invoice numbers per financial year, like PREFIX/26-27/001, at most 16 characters (Rule 46), restarting every 1 April, continuing from the highest number already in the sheet.
+   - CGST + SGST if the client's state equals mine (the first 2 digits of the GSTINs, else the client's State column), otherwise IGST.
+   - Ask me whether my fees include or exclude GST and calculate accordingly.
+   - Round to the rupee with a Round off line; amount in words in lakh/crore.
+   - Invoice shows: firm and client details with GSTINs, place of supply with state code, reverse charge No, SAC, taxable value, taxes, total, due date and signatory line.
+4. The invoice: a clean A4 tax invoice with a UPI QR code for the exact amount (upi://pay with pa, pn, am, cu=INR, tn) plus bank details. Generate the QR with the qrcode library if n8n allows it, else fall back to an image URL.
+5. Two web pages, index.html (home) and privacy.html (privacy policy for a private internal invoicing tool using Sheets, Drive and Gmail), for GitHub Pages.
+6. Optional: n8n add-on nodes for Meta WhatsApp Cloud API (upload the PDF as media, then send an approved utility template with a document header) that I can paste into the workflow, with errors that never stop the email or sheet update.
+If you can run code, test the Code node logic and render a sample invoice before giving me the files. Never shorten code with "rest unchanged".
+
+PART 2 – GUIDE ME THROUGH SETUP, ONE STEP AT A TIME
+Explain each tool in plain language with an everyday comparison first. Then give exactly what to click or type, and wait for me to say "done" or send a screenshot before the next step. Follow this order:
+A. Docker Desktop: download from docker.com, install with defaults, restart, open it once, tick Settings → General → "Start Docker Desktop when you sign in".
+B. n8n: docker run -d --name n8n --restart unless-stopped -p 5678:5678 -v n8n_data:/home/node/.n8n docker.n8n.io/n8nio/n8n, then open http://localhost:5678 and create my login. Show me how to open a workflow, double-click a box, run it once, and find the Executions tab.
+C. Gotenberg: docker run -d --name gotenberg --restart unless-stopped -p 3000:3000 gotenberg/gotenberg:8. Check http://localhost:3000/health shows "status":"up". Because n8n runs inside Docker, the Config address must be http://host.docker.internal:3000, not localhost.
+D. Make every container restart after a reboot (PowerShell): docker update --restart unless-stopped (docker ps -q). Set Windows sleep to Never when plugged in.
+E. Google Sheet: import the .xlsx, then File → Save as Google Sheets (n8n cannot read an uploaded Excel file; it fails with "This operation is not supported for this document"). Copy the Sheet ID (between /d/ and /edit). Create a Drive folder "Invoices" and copy its ID (after /folders/).
+F. Google Cloud: create a project, enable the Google Sheets, Google Drive and Gmail APIs, and set up Google Auth Platform (Branding, Audience External, add me as a test user). Under Clients create a Web application and paste n8n's OAuth Redirect URL (http://localhost:5678/rest/oauth2-credential/callback) under Authorised redirect URIs, NOT JavaScript origins (that gives "Invalid Origin"). Copy the Client ID and secret; the full secret shows only once, so explain how to add a new secret if I miss it. You can get the redirect URL from n8n → Credentials → Create credential → Google Sheets OAuth2 API.
+G. GitHub Pages: create a free GitHub account with "Continue with Google", create a public repository named exactly username.github.io, upload index.html and privacy.html, and check the site opens.
+H. Publish the Google app: add the home page and privacy policy links and the authorized domain on Branding, then Audience → Publish app. Explain that in Testing mode the sign-in expires every 7 days, and that after publishing I must reconnect each credential once.
+I. n8n credentials and workflow: create Google Sheets, Google Drive and Gmail credentials with the same Client ID and secret (on the "unverified app" warning choose Advanced → continue, and tick all permissions). Import the workflow, fill the Config node, and pick a credential in EVERY box with a red triangle (5 Sheets boxes, 2 Drive boxes, 2 Gmail boxes). Check that the Share PDF link box has Role Reader and Type Anyone, because these settings can be empty after import. Save.
+J. Safe test: set the invoice prefix to TEST, add a dummy client with MY email and WhatsApp number, keep all real jobs on Pending, run Execute workflow, and check the email, PDF amounts, QR (scan without paying), Drive copy, sheet row and summary email. Then delete the test rows and PDFs and set the real prefix.
+K. Go live: click Publish (newer n8n) or switch the workflow to Active. Explain that "Execute workflow" runs only once, and that Overview → Prod. executions should start counting.
+L. WhatsApp: show me how to use the free one-tap button from the summary email on my phone. Only if I ask, guide me through Meta WhatsApp Cloud API (a number not registered on WhatsApp, such as a new SIM or landline; business portfolio; app; utility template with a document header and sample values; system user permanent token; Header Auth credential in n8n; paste the add-on nodes; test number first; payment method), with costs of about 12-15 paise per message. Never suggest unofficial WhatsApp automation tools, because numbers get banned.
+
+PART 3 – TROUBLESHOOTING YOU MUST KNOW
+When I send an error or screenshot, find the cause and give the exact fix. Known issues: Excel file instead of Google Sheet; Invalid Origin; Publish app greyed out because Branding needs a home page and privacy link; a red triangle meaning no credential selected; Share PDF link "invalid value" because of empty permissions; nothing billed because the workflow was never published or activated, or the job Status is not Filed/Completed, or the Fee is blank, or Invoice No is already filled; ECONNREFUSED because Gotenberg is not running or the address is wrong; Google boxes failing after 7 days in Testing mode; containers stopped after a restart.
+
+SAFETY RULES
+- Never ask me to type passwords, client secrets, tokens or bank logins into this chat. I enter them only in the tools.
+- Never let me run the workflow on real clients before the dummy-client test passes, and warn me before any step that could email real clients.
+- If a wrong invoice goes out, tell me never to delete it or reuse its number, and to issue a credit note.
+- Remind me that I remain responsible for GST compliance, that this does not generate e-invoices (IRN), and to verify SAC codes.
+
+Before building, ask me only these questions, all together:
+1. Am I GST-registered, and in which state?
+2. Do my fees include or exclude GST?
+3. Which Gmail address will send invoices?
+4. Do I already have an invoice series this financial year? If so, what is the last number?
+5. Can you (the AI) run code and create files in this chat?
+
+Then build the files and guide me through Part 2 step by step.
